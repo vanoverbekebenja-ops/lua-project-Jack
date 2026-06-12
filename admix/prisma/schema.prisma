@@ -1,0 +1,196 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model Account {
+  id                String  @id @default(cuid())
+  userId            String
+  type              String
+  provider          String
+  providerAccountId String
+  refresh_token     String? @db.Text
+  access_token      String? @db.Text
+  expires_at        Int?
+  token_type        String?
+  scope             String?
+  id_token          String? @db.Text
+  session_state     String?
+  user              User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerAccountId])
+}
+
+model Session {
+  id           String   @id @default(cuid())
+  sessionToken String   @unique
+  userId       String
+  expires      DateTime
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model User {
+  id            String    @id @default(cuid())
+  name          String?
+  email         String?   @unique
+  emailVerified DateTime?
+  image         String?
+  accounts      Account[]
+  sessions      Session[]
+}
+
+model VerificationToken {
+  identifier String
+  token      String   @unique
+  expires    DateTime
+
+  @@unique([identifier, token])
+}
+
+enum Platform {
+  google
+  meta
+  linkedin
+  tiktok
+  other
+}
+
+model Channel {
+  id            String        @id @default(cuid())
+  name          String
+  platform      Platform
+  credentials   String?       @db.Text
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+  campaigns     Campaign[]
+}
+
+model Campaign {
+  id            String        @id @default(cuid())
+  channelId     String
+  externalId    String
+  name          String
+  status        String        @default("active")
+  dailyBudget   Float         @default(0)
+  createdAt     DateTime      @default(now())
+  channel       Channel       @relation(fields: [channelId], references: [id])
+  adSpends      AdSpend[]
+  touchPoints   TouchPoint[]
+  attributions  Attribution[]
+  cohortEntries CohortEntry[]
+  leads         Lead[]        @relation("FirstTouch")
+
+  @@unique([channelId, externalId])
+}
+
+model AdSpend {
+  id          String   @id @default(cuid())
+  campaignId  String
+  date        DateTime
+  spend       Float
+  impressions Int      @default(0)
+  clicks      Int      @default(0)
+  campaign    Campaign @relation(fields: [campaignId], references: [id])
+
+  @@unique([campaignId, date])
+}
+
+enum Stage {
+  awareness
+  consideration
+  decision
+}
+
+enum DealStage {
+  mql
+  sql
+  opportunity
+  closed_won
+  closed_lost
+}
+
+enum AttributionModel {
+  last_click
+  first_click
+  linear
+  time_decay
+  data_driven
+}
+
+model Lead {
+  id                   String       @id @default(cuid())
+  email                String       @unique
+  createdAt            DateTime     @default(now())
+  firstTouchCampaignId String?
+  utmSource            String?
+  utmCampaign          String?
+  hubspotContactId     String?
+  firstTouchCampaign   Campaign?    @relation("FirstTouch", fields: [firstTouchCampaignId], references: [id])
+  touchPoints          TouchPoint[]
+  deals                Deal[]
+}
+
+model TouchPoint {
+  id         String   @id @default(cuid())
+  leadId     String
+  campaignId String
+  touchedAt  DateTime
+  stage      Stage
+  weight     Float    @default(1.0)
+  lead       Lead     @relation(fields: [leadId], references: [id])
+  campaign   Campaign @relation(fields: [campaignId], references: [id])
+}
+
+model Deal {
+  id             String        @id @default(cuid())
+  leadId         String
+  hubspotDealId  String?  @unique
+  stage          DealStage
+  value          Float
+  createdAt      DateTime      @default(now())
+  closedAt       DateTime?
+  salesCycleDays Int?
+  lead           Lead          @relation(fields: [leadId], references: [id])
+  attributions   Attribution[]
+}
+
+model Attribution {
+  id                String           @id @default(cuid())
+  dealId            String
+  campaignId        String
+  model             AttributionModel
+  creditPct         Float
+  attributedRevenue Float
+  deal              Deal             @relation(fields: [dealId], references: [id])
+  campaign          Campaign         @relation(fields: [campaignId], references: [id])
+
+  @@unique([dealId, campaignId, model])
+}
+
+model CohortEntry {
+  id          String   @id @default(cuid())
+  campaignId  String
+  cohortMonth DateTime
+  month1Roas  Float?
+  month3Roas  Float?
+  month6Roas  Float?
+  month12Roas Float?
+  month18Roas Float?
+  campaign    Campaign @relation(fields: [campaignId], references: [id])
+
+  @@unique([campaignId, cohortMonth])
+}
+
+model IntegrationSync {
+  id            String    @id
+  platform      Platform  @unique
+  lastSyncAt    DateTime?
+  recordsSynced Int       @default(0)
+  status        String    @default("idle")
+  errorMessage  String?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+}
